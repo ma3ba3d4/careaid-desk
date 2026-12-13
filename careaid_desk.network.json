@@ -1,0 +1,56 @@
+{
+  "metadata": {
+    "name": "careaid_desk",
+    "description": "Privacy-first 3-agent medication safety and emergency aid navigator (MVP Profile 0.3)",
+    "version": "0.3.0"
+  },
+  "llm_config": {
+    "model_name": "gpt-4o-mini",
+    "use_model_hint": true
+  },
+  "sly_data_policy": {
+    "default": "deny",
+    "allowed_downstream": ["query_category", "drug_name", "region_code"],
+    "blocked_fields": ["patient_name", "address", "phone", "email", "notes"]
+  },
+  "tools": [
+    {
+      "name": "triage_coordinator",
+      "function": {
+        "description": "Front agent that classifies visitor requests, enforces sly_data PII redaction, and delegates to specialist agents."
+      },
+      "instructions": "Classify the user request into medication safety or emergency aid. Never include personal identifiers in outbound calls. Present grounded results with official source links and a clear disclaimer that this is informational, not medical advice.",
+      "tools": ["med_safety_checker", "aid_navigator"]
+    },
+    {
+      "name": "med_safety_checker",
+      "function": {
+        "description": "Queries public openFDA drug label and enforcement recall records for a medication name.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "drug_name": { "type": "string", "description": "Generic or brand medication name" }
+          },
+          "required": ["drug_name"]
+        }
+      },
+      "instructions": "Look up FDA recalls and boxed warnings using the site action lookup_drug_safety. Return only verified records.",
+      "tools": []
+    },
+    {
+      "name": "aid_navigator",
+      "function": {
+        "description": "Finds verified emergency food, shelter, and pediatric medical aid contacts by region code.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "region_code": { "type": "string", "description": "ISO country code e.g. DE, US, EU" }
+          },
+          "required": ["region_code"]
+        }
+      },
+      "instructions": "Return verified public emergency aid directories for the requested region_code using get_aid_resources.",
+      "tools": []
+    }
+  ]
+}

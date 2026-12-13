@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CareAid Desk — Open Agentic Web (MVP 0.3)</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>CareAid Desk</h1>
+        <div style="color:#9ca3af;font-size:13px;">Privacy-first family medication safety &amp; emergency aid navigator</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <span class="badge">MVP Profile 0.3</span>
+        <span class="badge">Zero-Key + Optional BYOK</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. Interactive Agent Triage (`triage_coordinator`)</h2>
+        <label for="query">Ask about emergency aid or medication safety (e.g. "Emergency food and pediatric aid" or "Check Ibuprofen recall")</label>
+        <input id="query" type="text" value="Emergency food and pediatric medical aid" />
+
+        <label for="region">Region Code</label>
+        <select id="region">
+          <option value="DE">Germany (DE)</option>
+          <option value="US">United States (US)</option>
+          <option value="EU">European Union (EU)</option>
+        </select>
+
+        <div id="consentBox" class="consent-box">
+          <strong>Visitor Consent Gate:</strong>
+          <div id="consentText" style="font-size:13px;margin:6px 0;"></div>
+          <div style="display:flex;gap:8px;">
+            <button id="approveBtn" type="button">Approve &amp; Run</button>
+            <button id="cancelBtn" type="button" class="secondary">Cancel</button>
+          </div>
+        </div>
+
+        <button id="runBtn" type="button">Run Agent Network</button>
+
+        <div id="outputArea" style="margin-top:16px;">
+          <label>Agent Response &amp; Grounded Tool Output</label>
+          <pre id="outputPre">Ready. Click "Run Agent Network" to execute in your browser.</pre>
+        </div>
+        <p class="disclaimer">Informational only — not medical or legal advice. In an acute emergency, dial 112 (EU) or 911 (US).</p>
+      </section>
+
+      <aside style="display:flex;flex-direction:column;gap:18px;">
+        <div class="card">
+          <h2>2. Local `sly_data` Privacy Vault (Deny-by-Default)</h2>
+          <p style="font-size:12px;color:#9ca3af;margin-top:0;">Fields entered here stay strictly inside your browser tab and are blocked from outbound agent/API calls.</p>
+          <label for="patientName">Family / Patient Name (Blocked Egress)</label>
+          <input id="patientName" type="text" placeholder="e.g. Sara" />
+          <label for="notes">Private Notes / Address (Blocked Egress)</label>
+          <input id="notes" type="text" placeholder="Stays local only" />
+        </div>
+
+        <div class="card">
+          <h2>3. Optional BYOK Inference Router</h2>
+          <label for="byokEndpoint">OpenAI-Compatible Endpoint (optional)</label>
+          <input id="byokEndpoint" type="text" placeholder="https://api.openai.com/v1/chat/completions" />
+          <label for="byokKey">API Key (never persisted)</label>
+          <input id="byokKey" type="password" placeholder="Optional — leave blank for zero-key mode" />
+        </div>
+
+        <div class="card">
+          <h2>4. Spec Conformance &amp; SHA-256 Receipt</h2>
+          <pre id="specPre">Loading agent-manifest.json...</pre>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="./runtime.js"></script>
+  <script>
+    (function () {
+      var manifest = null;
+      var network = null;
+
+      async function boot() {
+        var mRes = await fetch('./agent-manifest.json');
+        manifest = await mRes.json();
+        var nRes = await fetch('./careaid_desk.network.json');
+        network = await nRes.json();
+        var check = CareAidRuntime.validateNetworkSpec(manifest, network);
+        document.getElementById('specPre').textContent = JSON.stringify(check, null, 2);
+
+        // Expose peer action bridge for cross-origin Open Agentic Web callers
+        window.addEventListener('message', async function (event) {
+          var msg = event.data;
+          if (!msg || msg.type !== 'careaid:action') return;
+          if (msg.action === 'get_aid_resources') {
+            event.source && event.source.postMessage({
+              type: 'careaid:response',
+              id: msg.id,
+              result: CareAidRuntime.getAidResources(msg.args && msg.args.region_code)
+            }, '*');
+          } else if (msg.action === 'lookup_drug_safety') {
+            var res = await CareAidRuntime.lookupDrugSafety(msg.args && msg.args.drug_name);
+            event.source && event.source.postMessage({
+              type: 'careaid:response',
+              id: msg.id,
+              result: res
+            }, '*');
+          }
+        });
+      }
+
+      var pendingRun = null;
+
+      document.getElementById('runBtn').addEventListener('click', function () {
+        var query = document.getElementById('query').value;
+        var regionCode = document.getElementById('region').value;
+        var isMed = /\b(ibuprofen|paracetamol|acetaminophen|amoxicillin|aspirin|tylenol|advil|drug|medicine|medication|recall|dose)\b/i.test(query);
+
+        document.getElementById('consentText').textContent = isMed
+          ? 'Allow CareAid Desk to query public openFDA (api.fda.gov) with sanitized drug name? Personal sly_data fields remain blocked.'
+          : 'Run local verified aid lookup for region ' + regionCode + '? Personal sly_data fields remain blocked.';
+        document.getElementById('consentBox').style.display = 'block';
+        pendingRun = { query: query, regionCode: regionCode };
+      });
+
+      document.getElementById('cancelBtn').addEventListener('click', function () {
+        pendingRun = null;
+        document.getElementById('consentBox').style.display = 'none';
+      });
+
+      document.getElementById('approveBtn').addEventListener('click', async function () {
+        if (!pendingRun) return;
+        document.getElementById('consentBox').style.display = 'none';
+        document.getElementById('outputPre').textContent = 'Running agent network...';
+
+        var slyData = {
+          region_code: pendingRun.regionCode,
+          patient_name: document.getElementById('patientName').value,
+          notes: document.getElementById('notes').value
+        };
+        var byokEndpoint = document.getElementById('byokEndpoint').value.trim();
+        var byokKey = document.getElementById('byokKey').value.trim();
+
+        var result = await CareAidRuntime.runAgentNetwork({
+          query: pendingRun.query,
+          regionCode: pendingRun.regionCode,
+          slyData: slyData,
+          network: network,
+          byok: byokEndpoint && byokKey ? { endpoint: byokEndpoint, apiKey: byokKey } : null
+        });
+
+        document.getElementById('outputPre').textContent = JSON.stringify(result, null, 2);
+      });
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "schema_version": "0.3.0",
+  "site_name": "CareAid Desk",
+  "site_url": "https://ma3ba3d4.github.io/careaid-desk/",
+  "description": "Privacy-first family medication safety and emergency aid navigator conforming to the Open Agentic Web MVP Profile 0.3.",
+  "networks": [
+    {
+      "name": "careaid_desk",
+      "front_agent": "triage_coordinator",
+      "definition_url": "./careaid_desk.network.json",
+      "description": "3-agent network for medication recall/warning lookup, local aid navigation, and strict sly_data PII isolation."
+    }
+  ],
+  "peer_policy": {
+    "caller_origins": ["*"],
+    "require_user_consent": true,
+    "allow_sly_data_egress": false
+  },
+  "capabilities": {
+    "zero_key_mode": true,
+    "byok_openai_compatible": true,
+    "action_bridge": true
+  }
+}
