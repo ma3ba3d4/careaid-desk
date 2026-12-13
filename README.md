@@ -2,6 +2,9 @@
 
 Privacy-first family medication safety & emergency aid navigator built for the **Open Agentic Web Challenge**.
 
+- **Live Site:** https://ma3ba3d4.github.io/careaid-desk/
+- **Demo Video:** https://youtu.be/mVky_O06rsw
+
 ## Architecture & Conformance
 - **`agent-manifest.json`**: Declares the `careaid_desk` network, `triage_coordinator` front agent, and `peer_policy` (`require_user_consent: true`, `allow_sly_data_egress: false`).
 - **`careaid_desk.network.json`**: Portable 3-agent Neuro SAN-compatible network (`triage_coordinator`, `med_safety_checker`, `aid_navigator`) with deny-by-default `sly_data_policy`.
